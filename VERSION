@@ -1,0 +1,13 @@
+ClamUI 0.6.2-root.2
+===================
+Base upstream : linx-systems/clamui v0.6.2 (commit 4be06d1)
+Release date  : 2026-12-18
+Contents      : "Scan as administrator (root)" elevated daemon scan
+                (root find collection + parallel clamdscan --file-list
+                workers under one pkexec session, per-file progress,
+                percentage by collected file total, cancel via stdin EOF)
+                plus the parser fix (summed Total errors across parallel
+                workers) and the taller scan progress bar with the
+                percentage centered in it.
+Build         : see run-clamui-dev.sh in the parent folder, or the
+                upstream README/RELEASING.md instructions inside.

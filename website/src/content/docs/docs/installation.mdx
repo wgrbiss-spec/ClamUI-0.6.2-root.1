@@ -1,0 +1,306 @@
+---
+title: Installation
+description: Install host ClamAV, then ClamUI from Flathub, Debian packages, Arch Linux, AppImage, snap, or source.
+---
+
+import { Tabs, TabItem, Steps, Aside, LinkCard } from '@astrojs/starlight/components';
+import Versioned from '../../../components/Versioned.astro';
+
+Installing takes two parts: **ClamAV on the host** and **ClamUI itself**. ClamUI never bundles the ClamAV engine or its definitions, whatever package you pick.
+
+## Choose a package
+
+| Your system | Use | Architectures |
+| --- | --- | --- |
+| Most desktops | [Flathub](#flathub) | x86_64, aarch64 |
+| Debian, Ubuntu, Mint, Pop!_OS | [Debian packages](#debian-packages) | amd64, arm64 |
+| Fedora | Flathub or AppImage, plus the [helper RPM](#fedora-helper-rpm) | x86_64, aarch64 |
+| Arch Linux | [Official package](#arch-linux) | x86_64 |
+| Any distro, no install | [AppImage](#appimage) | x86_64, aarch64 (after 0.6.2) |
+| Offline Flatpak | [Flatpak bundle](#flatpak-bundle) | x86_64, aarch64 |
+| Snap (preview) | [Snap](#snap-preview) | amd64, arm64 |
+| Development | [Source](#source) | host |
+
+<Versioned>
+
+All downloads are on the [v@VERSION@ release page](https://github.com/linx-systems/clamui/releases/tag/v@VERSION@).
+
+</Versioned>
+
+<Aside type="note" title="Flathub version">
+Flathub updates separately and can trail a GitHub release for a short time. Check what your remote offers:
+
+```bash
+flatpak remote-info --user flathub io.github.linx_systems.ClamUI | grep Version
+```
+</Aside>
+
+## Install ClamAV on the host
+
+Every format needs host `clamscan` and `freshclam`. The daemon (`clamd` + `clamdscan`) is optional: it keeps the engine loaded so repeat scans start fast, and ClamUI uses it automatically when it runs. Details: [scan backends](/docs/reference/scan-backends/).
+
+<Tabs syncKey="distro">
+<TabItem label="Debian / Ubuntu">
+```bash
+sudo apt install clamav clamav-freshclam
+sudo systemctl enable --now clamav-freshclam
+
+# Optional daemon, after the first definitions download finished
+sudo apt install clamav-daemon
+sudo systemctl enable --now clamav-daemon
+```
+While `clamav-freshclam` runs, a manual `sudo freshclam` reports a locked log file. That is expected.
+</TabItem>
+<TabItem label="Fedora">
+```bash
+sudo dnf install clamav clamav-freshclam
+sudo freshclam
+sudo systemctl enable --now clamav-freshclam
+
+# Optional daemon: Fedora ships its socket switched off
+sudo dnf install clamd
+sudo sed -i 's/^#LocalSocket /LocalSocket /' /etc/clamd.d/scan.conf
+sudo systemctl enable --now clamd@scan
+```
+On Fedora Atomic (Silverblue, Kinoite) use `rpm-ostree install` with the same package names, then reboot.
+</TabItem>
+<TabItem label="Arch Linux">
+```bash
+sudo pacman -S clamav
+sudo freshclam
+sudo systemctl enable --now clamav-freshclam
+
+# Optional daemon (same package)
+sudo systemctl enable --now clamav-daemon
+```
+</TabItem>
+<TabItem label="openSUSE">
+```bash
+sudo zypper install clamav
+sudo freshclam
+sudo systemctl enable --now freshclam.timer
+
+# Optional daemon (same package)
+sudo systemctl enable --now clamd
+```
+</TabItem>
+</Tabs>
+
+Check the result:
+
+```bash title="Verify host ClamAV"
+clamscan --version
+freshclam --version
+clamdscan --ping 1 && echo "daemon reachable"   # only if you enabled clamd
+```
+
+ClamUI's **Components** view shows the same. More: [ClamAV installation docs](https://docs.clamav.net/manual/Installing.html), [freshclam setup](https://docs.clamav.net/manual/Usage/Configuration.html#freshclamconf).
+
+## Flathub
+
+Recommended for most desktops. Your software center or `flatpak update` keeps it current.
+
+```bash title="Install from Flathub"
+flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user flathub io.github.linx_systems.ClamUI
+flatpak run io.github.linx_systems.ClamUI
+```
+
+The Flatpak calls host ClamAV through `flatpak-spawn --host`. App data lives under `~/.var/app/io.github.linx_systems.ClamUI/`. To scan a directory outside the granted filesystem, grant only that directory:
+
+```bash
+flatpak override --user --filesystem=/path/to/directory io.github.linx_systems.ClamUI
+```
+
+<LinkCard title="ClamUI on Flathub" href="https://flathub.org/apps/io.github.linx_systems.ClamUI" />
+
+## Flatpak bundle
+
+For offline installs. A bundle does not update itself.
+
+<Versioned>
+
+Download [`clamui-x86_64.flatpak`](https://github.com/linx-systems/clamui/releases/download/v@VERSION@/clamui-x86_64.flatpak) or [`clamui-aarch64.flatpak`](https://github.com/linx-systems/clamui/releases/download/v@VERSION@/clamui-aarch64.flatpak) and [`SHA256SUMS`](https://github.com/linx-systems/clamui/releases/download/v@VERSION@/SHA256SUMS) from the [v@VERSION@ release page](https://github.com/linx-systems/clamui/releases/tag/v@VERSION@), then install the bundle from the same folder:
+
+</Versioned>
+
+```bash title="Install a GitHub Flatpak bundle"
+ARCH="$(flatpak --default-arch)"   # x86_64 or aarch64
+sha256sum --ignore-missing -c SHA256SUMS
+flatpak install --user "./clamui-${ARCH}.flatpak"
+```
+
+## Debian packages
+
+Install the **application and helper pair** for the same version and architecture.
+
+<Versioned>
+
+<Steps>
+1. Download `clamui_@VERSION@_<arch>.deb` and `clamui-privileged-helper_@VERSION@_<arch>.deb` from the [release](https://github.com/linx-systems/clamui/releases/tag/v@VERSION@).
+2. [Verify](/docs/contributing/signing/#debian-packages) both packages.
+3. Install them together:
+
+   ```bash
+   DEB_ARCH="$(dpkg --print-architecture)"
+   sudo apt install "./clamui_@VERSION@_${DEB_ARCH}.deb" \
+     "./clamui-privileged-helper_@VERSION@_${DEB_ARCH}.deb"
+   ```
+</Steps>
+
+The application package provides `clamui` and `clamui-scheduled-scan`. The helper package provides `/usr/bin/clamui-apply-preferences` and its polkit policy. Do not mix versions or architectures; a Debian revision such as `@VERSION@-1` is accepted.
+
+</Versioned>
+
+## Fedora helper RPM
+
+Fedora has no ClamUI GUI RPM. Install ClamUI from [Flathub](#flathub) or as an [AppImage](#appimage), then add the helper RPM if you want to edit host ClamAV settings from **Preferences**.
+
+<Versioned>
+
+- Assets: `clamui-privileged-helper-@VERSION@-1.x86_64.rpm` and `.aarch64.rpm`, each with a `.rpm.asc` signature.
+- [Verify the RPM](/docs/contributing/signing/#fedora-rpm-packages) first.
+- **Workstation / Server:** the in-app offer installs it with DNF after you accept that the ClamUI key becomes trusted system-wide.
+- **Atomic (Silverblue, Kinoite):** the offer runs `rpm-ostree install --apply-live` for a missing helper, then refreshes polkit. It never imports a key or reboots. Repairs of an existing helper need [manual layering](/docs/troubleshooting/#privileged-helper-is-not-trusted).
+
+</Versioned>
+
+## Arch Linux
+
+ClamUI is in Arch Linux's official [extra repository](https://archlinux.org/packages/extra/x86_64/clamui/), maintained by Arch Linux. It updates with the rest of your system and includes the privileged helper and its polkit policy.
+
+```bash title="Install on Arch Linux"
+sudo pacman -S clamui
+```
+
+## NixOS
+
+On NixOS the system configuration owns ClamAV, so ClamUI leaves it alone:
+
+- **Preferences → Database, Scanner, On-Access** show `/etc/clamav` read-only with a *Managed by NixOS* note. Change `services.clamav.updater.settings` (freshclam) or `services.clamav.daemon.settings` (clamd and on-access) instead, then run `nixos-rebuild switch`.
+- The files in `/etc/clamav` are symlinks into the Nix store. ClamUI reads them directly; its root helper does not follow symlinks and is not needed for them.
+- Privileged checks (database update, firewall audit, network connections) use the tools from `/run/current-system/sw/bin` and only accept them when they resolve to root-owned links into the Nix store.
+- ClamUI offers no helper installation and no `.deb` or `.rpm`. The helper and its polkit policy come from the ClamUI NixOS module (`programs.clamui.enable`). ClamUI runs only the helper at the Nix store path it was built with.
+- The same applies to the Flatpak on a NixOS host.
+
+The repository is a flake for `x86_64-linux` and `aarch64-linux`. Add it as an input and enable the module:
+
+```nix title="flake.nix"
+{
+  inputs.clamui.url = "github:linx-systems/clamui";
+
+  outputs = { nixpkgs, clamui, ... }: {
+    nixosConfigurations.myhost = nixpkgs.lib.nixosSystem {
+      modules = [
+        ./configuration.nix
+        clamui.nixosModules.default
+        {
+          programs.clamui.enable = true;
+          # NixOS 26.11 and later only; drop this line on older releases
+          security.polkit.enablePkexecWrapper = true;
+          services.clamav.daemon.enable = true;
+          services.clamav.updater.enable = true;
+        }
+      ];
+    };
+  };
+}
+```
+
+The module enables polkit. ClamUI runs its helper through the setuid `pkexec` wrapper, which NixOS 26.11 and later only install with `security.polkit.enablePkexecWrapper` (GNOME and some other desktops turn it on already); without it, the module prints a warning. With Home Manager, `clamui.homeManagerModules.default` installs only the app; the helper still needs the NixOS module.
+
+## AppImage
+
+<Versioned>
+
+```bash title="Run the AppImage"
+chmod +x ClamUI-@VERSION@-$(uname -m).AppImage
+./ClamUI-@VERSION@-$(uname -m).AppImage
+```
+
+AppImages exist for x86_64 and, in releases after 0.6.2, aarch64 (64-bit ARM).
+
+[Verify it](/docs/contributing/signing/#appimage) before running. The matching `.AppImage.zsync` file enables delta updates with [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate).
+
+</Versioned>
+
+## Snap (preview)
+
+ClamUI is not in the Snap Store. Releases after 0.6.2 attach classic-confinement snaps for amd64 and arm64, built from `snap/snapcraft.yaml`. Classic confinement is needed because ClamUI runs host ClamAV, edits host configuration through pkexec, and manages user systemd timers.
+
+Download the `.snap` for your architecture and `SHA256SUMS` from the same [release](https://github.com/linx-systems/clamui/releases) into an empty folder, then install it from there. The install only runs if the checksum of that exact file matches:
+
+```bash title="Install a snap from a release"
+ARCH="$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')"   # amd64 or arm64
+SNAP="$(ls clamui_*_"${ARCH}".snap)"
+grep -F "  ${SNAP}" SHA256SUMS | sha256sum -c - \
+  && sudo snap install --dangerous --classic "./${SNAP}"
+```
+
+`--dangerous` is required because the file carries no Snap Store signature, which is why the checksum comes first. A snap installed from a file gets no automatic updates: install the next release's snap the same way.
+
+```bash title="Build and install a snap yourself"
+snapcraft pack                      # from the repository root
+sudo snap install --dangerous --classic ./clamui_*_amd64.snap
+```
+
+For protected settings on Debian-family hosts, install the matching [helper `.deb`](#debian-packages). On other hosts run `sudo clamui install-privileged-helper`. Scheduled scans call `/snap/bin/clamui.scheduled-scan`, which survives snap refreshes. Parallel instances such as `clamui_beta` are not supported.
+
+## Source
+
+Install the [development prerequisites](/docs/contributing/development/#prerequisites), then:
+
+```bash title="Run from a checkout"
+git clone https://github.com/linx-systems/clamui.git
+cd clamui
+( cd desktop && bun install --frozen-lockfile )
+bun run --cwd desktop tauri dev
+```
+
+Source builds are not signed release artifacts. See [privileged helper](#privileged-helper) for installing a source-built helper.
+
+## Privileged helper
+
+**Preferences → Database, Scanner, On-Access** edit the host's `freshclam.conf` and `clamd.conf`. That needs `/usr/bin/clamui-apply-preferences` and its polkit policy. Everything else in ClamUI works without it.
+
+| Package | How to get the helper |
+| --- | --- |
+| Debian packages | Included as the companion `.deb` |
+| Fedora | [Helper RPM](#fedora-helper-rpm) |
+| Arch Linux | Included in the [official package](#arch-linux) |
+| NixOS | The [NixOS module](#nixos) (`programs.clamui.enable`) |
+| Flathub, AppImage, source on Debian-family or Fedora | Click **Install Helper** when ClamUI offers it |
+| Snap on non-Debian hosts | `sudo clamui install-privileged-helper` |
+| Source build on a mutable host | Build and install it locally (below) |
+
+**Install Helper** downloads nothing until you click it. It installs only the signed, published package that matches your ClamUI version and architecture, and checks signature, version, size, and digest before asking for your administrator password through polkit. ClamUI itself never runs as root.
+
+```bash title="Install a source-built helper (mutable hosts only)"
+cargo build --locked -p clamui-core --bins
+sudo ./target/debug/clamui-cli install-privileged-helper
+```
+
+<Aside type="caution">
+Do not use the source installer on Fedora Atomic or from inside a Flatpak. If saving still fails, see [helper is not trusted](/docs/troubleshooting/#privileged-helper-is-not-trusted).
+</Aside>
+
+After installing, click **Save** in the Preferences header to retry pending changes.
+
+## File manager and tray
+
+- **File manager:** ClamUI adds a *Scan with ClamUI* action to Nautilus, Dolphin, and Nemo. In Flatpak, run **Preferences → Behavior → Configure Integration**.
+- **Tray:** optional, needs a StatusNotifierItem host. GNOME needs [AppIndicator Support](https://extensions.gnome.org/extension/615/appindicator-support/). See [tray](/docs/guides/tray/).
+
+## Verify downloads
+
+Release `.deb` and `.rpm` assets carry GitHub build provenance; in releases after 0.6.2, so do all other release files except the SBOM. With GitHub CLI 2.49 or newer:
+
+<Versioned>
+
+```bash title="Check build provenance"
+gh attestation verify clamui_@VERSION@_amd64.deb --repo linx-systems/clamui
+```
+
+</Versioned>
+
+Full GPG and AppImage signature checks: [package signing](/docs/contributing/signing/).
