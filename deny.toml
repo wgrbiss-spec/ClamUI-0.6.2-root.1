@@ -1,0 +1,48 @@
+[advisories]
+# Keep the IDs and reasons in sync with osv-scanner.toml.
+# Removal of the zbus exceptions is tracked in linx-systems/clamui#416.
+ignore = [
+    { id = "RUSTSEC-2026-0370", reason = "Informational 'unmaintained' notice for zvariant (merged into zbus 6). No vulnerability. Pulled in by zbus 5.19, which ClamUI, secret-service 5 and notify-rust 4.18 keep for Flatpak (linx-systems/clamui#494), and by ksni and two Tauri plugins; cargo update finds no newer compatible release. Remove once those crates move to zbus 6 (linx-systems/clamui#416)." },
+    { id = "RUSTSEC-2026-0371", reason = "Informational 'unmaintained' notice for zbus_names (merged into zbus 6). No vulnerability. Same dependency path as RUSTSEC-2026-0370; waits on #494 and on ksni and the Tauri plugins moving to zbus 6." },
+    { id = "RUSTSEC-2026-0372", reason = "Informational 'unmaintained' notice for zvariant_derive (merged into zbus 6). No vulnerability. Same dependency path as RUSTSEC-2026-0370." },
+]
+
+[licenses]
+allow = [
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "ISC",
+    "MIT",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Zlib",
+]
+exceptions = [
+    # Windows clipboard support and its error types use Boost.
+    { crate = "clipboard-win", allow = ["BSL-1.0"] },
+    { crate = "error-code", allow = ["BSL-1.0"] },
+    # The Linux tray uses ksni, which declares the Unlicense.
+    { crate = "ksni", allow = ["Unlicense"] },
+    # Target triple definitions carry the LLVM exception.
+    { crate = "target-lexicon", allow = ["Apache-2.0 WITH LLVM-exception"] },
+    # Mozilla root certificates are distributed under CDLA Permissive 2.0.
+    { crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },
+]
+
+[bans]
+# Tauri and other transitive dependencies still use parallel major versions.
+multiple-versions = "warn"
+# The desktop crate uses a versionless path dependency on clamui-core.
+wildcards = "warn"
+# zbus 6 pipelines the D-Bus handshake, which xdg-dbus-proxy < 0.1.6 (Debian 12,
+# Ubuntu 24.04) cannot read, so the keyring, notifications and the accent color
+# fail inside Flatpak there. zbus 5 detects Flatpak and avoids it (#494).
+deny = [
+    { crate = "zbus:>=6", reason = "breaks D-Bus inside Flatpak with xdg-dbus-proxy < 0.1.6 (#494)" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

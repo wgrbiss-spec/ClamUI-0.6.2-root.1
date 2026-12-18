@@ -1,0 +1,228 @@
+---
+import InstallTabGroup, { type Tab } from "./InstallTabGroup.astro";
+import { getRelease, withVersion } from "../content/release";
+
+const release = await getRelease();
+
+/* Step 1: ClamAV from the distribution. Package and service names were
+   checked against each distribution's packaging (Debian, Fedora rawhide
+   spec, Arch PKGBUILD, openSUSE pool) and match ClamUI's own hints in
+   crates/clamui-core/src/host.rs. */
+const clamav: Tab[] = [
+  {
+    id: "debian",
+    label: "Debian / Ubuntu",
+    blocks: [
+      {
+        title: "Scanner and virus definitions",
+        badge: "Required",
+        note: "The freshclam service downloads the definitions in the background and keeps them current. The first download takes a few minutes.",
+        code: "sudo apt install clamav clamav-freshclam\nsudo systemctl enable --now clamav-freshclam",
+      },
+      {
+        title: "Scan daemon",
+        badge: "Optional",
+        note: "Keeps the engine loaded, so repeat scans start in seconds. Start it once the definitions have finished downloading.",
+        code: "sudo apt install clamav-daemon\nsudo systemctl enable --now clamav-daemon",
+      },
+    ],
+  },
+  {
+    id: "fedora",
+    label: "Fedora",
+    blocks: [
+      {
+        title: "Scanner and virus definitions",
+        badge: "Required",
+        code: "sudo dnf install clamav clamav-freshclam\nsudo freshclam\nsudo systemctl enable --now clamav-freshclam",
+      },
+      {
+        title: "Scan daemon",
+        badge: "Optional",
+        note: "Fedora ships the daemon's socket switched off; the second line turns it on.",
+        code: "sudo dnf install clamd\nsudo sed -i 's/^#LocalSocket /LocalSocket /' /etc/clamd.d/scan.conf\nsudo systemctl enable --now clamd@scan",
+      },
+    ],
+    footnote: "Silverblue or Kinoite: use rpm-ostree install with the same package names, then reboot.",
+  },
+  {
+    id: "arch",
+    label: "Arch Linux",
+    blocks: [
+      {
+        title: "Scanner and virus definitions",
+        badge: "Required",
+        code: "sudo pacman -S clamav\nsudo freshclam\nsudo systemctl enable --now clamav-freshclam",
+      },
+      {
+        title: "Scan daemon",
+        badge: "Optional",
+        note: "Already part of the clamav package.",
+        code: "sudo systemctl enable --now clamav-daemon",
+      },
+    ],
+  },
+  {
+    id: "opensuse",
+    label: "openSUSE",
+    blocks: [
+      {
+        title: "Scanner and virus definitions",
+        badge: "Required",
+        code: "sudo zypper install clamav\nsudo freshclam\nsudo systemctl enable --now freshclam.timer",
+      },
+      {
+        title: "Scan daemon",
+        badge: "Optional",
+        note: "Already part of the clamav package.",
+        code: "sudo systemctl enable --now clamd",
+      },
+    ],
+  },
+];
+
+/* Step 2: ClamUI itself. */
+const clamui: Tab[] = [
+  {
+    id: "flathub",
+    label: "Flathub",
+    sub: "Recommended",
+    intro: "Works on any distribution, on x86_64 and aarch64, and updates with the rest of your apps. You can also search for ClamUI in GNOME Software or KDE Discover.",
+    blocks: [
+      {
+        code: "flatpak install flathub io.github.linx_systems.ClamUI",
+      },
+    ],
+    footnote: "Flathub not set up yet? Run flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo first.",
+  },
+  {
+    id: "deb",
+    label: "Debian / Ubuntu",
+    sub: ".deb",
+    intro: "Download both v@VERSION@ packages for your architecture from GitHub Releases, then install them together. The helper lets ClamUI change ClamAV settings with your administrator password.",
+    blocks: [
+      {
+        code: "DEB_ARCH=\"$(dpkg --print-architecture)\"\nsudo apt install \"./clamui_@VERSION@_${DEB_ARCH}.deb\" \\\n  \"./clamui-privileged-helper_@VERSION@_${DEB_ARCH}.deb\"",
+      },
+    ],
+  },
+  {
+    id: "arch-pkg",
+    label: "Arch Linux",
+    sub: "pacman",
+    intro: "ClamUI is in Arch Linux's official extra repository and updates with the rest of your system. The package includes the helper that lets ClamUI change ClamAV settings with your administrator password.",
+    blocks: [
+      {
+        code: "sudo pacman -S clamui",
+      },
+    ],
+    link: { href: "https://archlinux.org/packages/extra/x86_64/clamui/", label: "ClamUI package on archlinux.org" },
+  },
+  {
+    id: "appimage",
+    label: "AppImage",
+    sub: "x86_64 / ARM",
+    intro: "A single file that runs without installing. Download it from GitHub Releases. 64-bit ARM (aarch64) builds ship in releases after 0.6.2.",
+    blocks: [
+      {
+        code: "chmod +x ClamUI-@VERSION@-$(uname -m).AppImage\n./ClamUI-@VERSION@-$(uname -m).AppImage",
+      },
+    ],
+  },
+  {
+    id: "bundle",
+    label: "Flatpak bundle",
+    sub: "Offline",
+    intro: "The same app as Flathub as a single file, for machines without Flathub access. Pick clamui-x86_64.flatpak or clamui-aarch64.flatpak. It does not update on its own.",
+    blocks: [
+      {
+        code: "flatpak install --user ./clamui-x86_64.flatpak",
+      },
+    ],
+  },
+  {
+    id: "source",
+    label: "From source",
+    sub: "Developers",
+    intro: "Needs Rust, Bun, WebKitGTK 4.1 and GTK 3 development packages.",
+    blocks: [
+      {
+        code: "git clone https://github.com/linx-systems/clamui.git\ncd clamui\n( cd desktop && bun install --frozen-lockfile )\nbun run --cwd desktop tauri dev",
+      },
+    ],
+  },
+];
+
+/* Fill in the release version from the latest GitHub release. */
+for (const tab of clamui) {
+  if (tab.intro) tab.intro = withVersion(tab.intro, release.version);
+  for (const block of tab.blocks) block.code = withVersion(block.code, release.version);
+}
+---
+
+<section id="install" class="container-tight py-20 sm:py-28" data-clamui-version={release.version}>
+  <div class="max-w-2xl">
+    <h2 class="section-title">Install</h2>
+    <p class="mt-4 lede">
+      Two steps. ClamUI is the interface; the virus scanner itself is ClamAV from your
+      distribution, so it gets security updates like the rest of your system.
+    </p>
+  </div>
+
+  <ol class="mt-10 space-y-12">
+    <li>
+      <div class="flex items-start gap-4 mb-5">
+        <span class="grid place-items-center w-8 h-8 rounded-full bg-clam-accent/15 border border-clam-accent/25 text-clam-mist font-mono text-sm shrink-0" aria-hidden="true">1</span>
+        <div>
+          <h3 class="text-lg font-semibold text-white">Install ClamAV</h3>
+          <p class="text-sm text-white/60 mt-1">
+            Pick your distribution. The daemon is optional; ClamUI uses it automatically when it is running.
+          </p>
+        </div>
+      </div>
+      <InstallTabGroup group="clamav" label="Your distribution" tabs={clamav} />
+    </li>
+
+    <li>
+      <div class="flex items-start gap-4 mb-5">
+        <span class="grid place-items-center w-8 h-8 rounded-full bg-clam-accent/15 border border-clam-accent/25 text-clam-mist font-mono text-sm shrink-0" aria-hidden="true">2</span>
+        <div>
+          <h3 class="text-lg font-semibold text-white">Install ClamUI</h3>
+          <p class="text-sm text-white/60 mt-1">
+            Flathub is the easiest choice on every distribution. Downloads for the other formats are on
+            <a href={release.url} rel="noopener" class="text-clam-mist hover:text-white transition-colors">GitHub Releases (v{release.version})</a>.
+          </p>
+        </div>
+      </div>
+      <InstallTabGroup group="clamui" label="Install method" tabs={clamui} />
+    </li>
+
+    <li class="flex items-start gap-4">
+      <span class="grid place-items-center w-8 h-8 rounded-full bg-clam-accent/15 border border-clam-accent/25 text-clam-mist font-mono text-sm shrink-0" aria-hidden="true">3</span>
+      <div>
+        <h3 class="text-lg font-semibold text-white">Open ClamUI</h3>
+        <p class="text-sm text-white/60 mt-1 max-w-2xl">
+          Start it from your app menu. The <span class="text-white/80">Components</span> page shows
+          whether ClamAV, the virus definitions and the daemon were found, with the exact command
+          for anything that is missing.
+        </p>
+      </div>
+    </li>
+  </ol>
+
+  <div class="mt-10 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-white/50">
+    <a href="/docs/installation/" class="text-clam-mist hover:text-white transition-colors">
+      Full installation guide
+    </a>
+    <a href="/docs/reference/scan-backends/" class="hover:text-white transition-colors">
+      Daemon setup in detail
+    </a>
+    <a href="/docs/contributing/signing/" class="hover:text-white transition-colors">
+      Verify downloads
+    </a>
+  </div>
+</section>
+
+<script>
+  import "../scripts/version-refresh";
+</script>
